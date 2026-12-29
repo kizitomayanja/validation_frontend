@@ -195,7 +195,7 @@ export default function Landing() {
             <div className="humanitarian-narrative">
               <p className="lead-paragraph">
                 Let's be completely transparent: <strong>the rewards on this platform will not make anyone wealthy</strong>.
-                Each corrected sentence offers a modest appreciation stipend of UGX 100 to 2,000 via MTN MoMo and Airtel Money
+                Each corrected sentence offers a modest appreciation stipend of UGX 250 to 500 via MTN MoMo and Airtel Money
                 to cover your data and time.
               </p>
               <p>

@@ -100,7 +100,7 @@ export default function Profile() {
   const totalValidated = bal?.validated_count ?? 0;
   const verifiedCount = bal?.verified_count ?? 0;
   const pendingReviewCount = bal?.pending_review_count ?? Math.max(0, totalValidated - verifiedCount);
-  const pendingReviewUgx = bal?.pending_review_ugx ?? (pendingReviewCount * 2000);
+  const pendingReviewUgx = bal?.pending_review_ugx ?? (pendingReviewCount * 250);
   const reviewPct = totalValidated > 0 ? Math.min(100, Math.round((verifiedCount / totalValidated) * 100)) : 0;
   const isThresholdReached = (bal?.available_ugx ?? 0) >= (bal?.min_cashout_ugx ?? 10000);
   const thresholdPct = bal && bal.min_cashout_ugx > 0 ? Math.min(100, Math.round((bal.available_ugx / bal.min_cashout_ugx) * 100)) : 0;

@@ -137,7 +137,7 @@ export default function Work() {
             type="button"
             className={`tier-btn ${tier === "short" ? "active" : ""}`}
             onClick={() => handleTierSelect("short")}
-            title="Quick tasks up to 30 words – lower cognitive fatigue"
+            title="Quick tasks up to 30 words – UGX 250"
           >
             ⚡ Short (≤30w)
           </button>
@@ -145,7 +145,7 @@ export default function Work() {
             type="button"
             className={`tier-btn ${tier === "medium" ? "active" : ""}`}
             onClick={() => handleTierSelect("medium")}
-            title="Standard clinical sentences (31–70 words)"
+            title="Standard clinical sentences (31–70 words) – UGX 350 for hard, UGX 250 otherwise"
           >
             📄 Standard (31–70w)
           </button>
@@ -153,7 +153,7 @@ export default function Work() {
             type="button"
             className={`tier-btn ${tier === "long" ? "active" : ""}`}
             onClick={() => handleTierSelect("long")}
-            title="Long clinical consultation paragraphs – highest reward"
+            title="Long clinical consultation paragraphs (>70 words) – UGX 500 for hard, UGX 250 otherwise"
           >
             📚 Long (&gt;70w)
           </button>
