@@ -264,42 +264,49 @@ const INITIAL_PAYOUTS: MockPayout[] = [
 ];
 
 const RAW_WORK_ITEMS = [
-  // 1. Long, multi-sentence clinical consultation monologue (High workload, highest priority, hard, reward ~1,840 UGX)
+  // 1. Long, multi-sentence clinical consultation monologue (hard + long -> 500 UGX)
   [
     "Yeah, so definitely one thing we need to rule out with the symptoms you're describing, including the progressive shortness of breath, chronic cough, and peripheral edema, is an acute exacerbation of COPD or underlying congestive heart failure. We will need to perform diagnostic spirometry, a chest radiograph to evaluate cardiomegaly, and order blood tests. If your oxygen saturation remains below ninety-two percent on room air, supplemental oxygen therapy will be initiated immediately.",
     "Yee, ekintu kimu kye tulina okuggyamu ku bubonero bw'onnyonnyola, omuli okuziyira okweyongera, ekifuba ekikalu, n'okuzimba amagulu, kwe kulumwa COPD oba obunafu bw'omutima. Tulina okukola ekigezo ky'ensasira, ekifaananyi ky'ekifuba, n'okupima omusaayi. Singa omukka gwo ogwa oxygen gubeera wansi wa bitundu eby'ekikumi mu mwenda mu bibiri, tujja kukuwa mangu ddala oxygen ey'enyongeza.",
     "hard",
     0.92,
   ],
-  // 2. Complex diagnostic sentence (Medium-high workload, hard, reward ~1,400 UGX)
+  // 2. Standard hard clinical sentence (hard + medium/standard, 38 words -> 350 UGX)
+  [
+    "The patient reports severe substernal chest pain radiating to the left arm and jaw, accompanied by diaphoresis, acute nausea, progressive shortness of breath, and mild dizziness that began forty minutes ago while climbing stairs at home after dinner.",
+    "Omulwadde agamba nti alina obulumi obw'amaanyi mu kifuba obubuna mu mukono ogwa kkono ne mu luba, awamu n'okutuuyana, okusesema, okuziyira okweyongera, n'ekammula ebyatandika eddakiika ana eziyise ng'alinnya amadaala awaka oluvannyuma lw'ekyeggulo.",
+    "hard",
+    0.78,
+  ],
+  // 3. Complex short diagnostic sentence (hard + short, 18 words -> 250 UGX)
   [
     "The patient presents with persistent nocturnal cough, orthopnea, bilateral crackles on lung auscultation, and signs of pulmonary edema.",
     "Omulwadde azze n'ekifuba eky'ekiro ekitakoma, okuziyira ng'agalamidde, amaloboozi ag'enjawulo mu mawuggwe, n'obubonero obw'amazzi mu mawuggwe.",
     "hard",
     0.70,
   ],
-  // 3. Standard clinical consultation dialogue (Standard workload, 41 words, medium)
+  // 4. Standard clinical consultation dialogue (medium + medium, 41 words -> 250 UGX)
   [
     "Yeah, so I take an ACE inhibitor every morning for high blood pressure, and my doctor also prescribed a daily statin to lower cholesterol levels and prevent arterial plaques. I also take a low-dose aspirin after dinner for circulation.",
     "Yee, nkozesa eddagala lya ACE inhibitor buli makya olwa puleesa, era omusawo yampandiikira ne statin ey'okukendeeza amasavu mu musaayi n'okuziyiza emisuwa okuziba. Era nkozesa ne aspirin eya doosi entono oluvannyuma lw'ekyeggulo olw'entambula y'omusaayi.",
     "medium",
     0.65,
   ],
-  // 4. Standard clinical instruction (Medium workload, medium, reward ~600 UGX)
+  // 5. Short clinical instruction (short + medium -> 250 UGX)
   [
     "Ensure the oral rehydration solution is mixed thoroughly with clean, boiled drinking water before administration.",
     "Kakasa nti amazzi ga ORS gatabuliddwa bulungi mu mazzi amafumbe amayonjo ag'okunywa nga tonnawa mulwadde.",
     "medium",
     0.30,
   ],
-  // 5. Short routine prompt (Easy workload, easy, reward ~200 UGX)
+  // 6. Short routine prompt (short + easy -> 250 UGX)
   [
     "Do you experience any shortness of breath when you climb stairs?",
     "Olina okuziyira kwonna ng'olinnya amadaala?",
     "easy",
     0.10,
   ],
-  // 6. Very short routine prompt (Easy workload, easy, reward ~100 UGX)
+  // 7. Very short routine prompt (short + easy -> 250 UGX)
   [
     "And do you smoke?",
     "Era onywa taaba?",
@@ -492,7 +499,8 @@ let recentExports = [
   },
 ];
 
-// Helper calculations with calibrated length tier multipliers (Option B: Short=0.75x, Medium=1.25x, Long=2.0x)
+// Helper calculations using flat tier/difficulty pricing:
+// if (hard && long) -> 500; else if (hard && medium/standard) -> 350; else -> 250
 const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const getTier = (words: number): "short" | "medium" | "long" => {
   if (words <= 30) return "short";
@@ -500,9 +508,10 @@ const getTier = (words: number): "short" | "medium" | "long" => {
   return "long";
 };
 
-const reward = (cost: number, tier: "short" | "medium" | "long" = "medium") => {
-  const mult = tier === "short" ? 0.75 : tier === "long" ? 2.0 : 1.25;
-  return Math.max(MIN_REWARD, Math.round(cost * RATE * mult));
+const reward = (tier: "short" | "medium" | "long" = "short", difficulty: "easy" | "medium" | "hard" = "easy") => {
+  if (difficulty === "hard" && tier === "long") return 500;
+  if (difficulty === "hard" && tier === "medium") return 350;
+  return 250;
 };
 
 const getPendingForUser = (userId: string) =>
@@ -621,7 +630,7 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
     const pendingReviewCount = Math.max(0, currentUser.validated_count - verifiedCount);
     const pendingReviewUgx = reviewQueue
       .filter((q) => (q.validated_by_id === currentUser.id || q.validator_email === currentUser.email) && !q.verified)
-      .reduce((acc, q) => acc + q.reward_ugx, 0) || (pendingReviewCount * 2000);
+      .reduce((acc, q) => acc + q.reward_ugx, 0) || (pendingReviewCount * 250);
 
     return json({
       total_earned_ugx: currentUser.total_earned_ugx,
@@ -665,7 +674,7 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
       noisy_english: raw[0],
       attempted: raw[1],
       difficulty: raw[2],
-      reward_ugx: reward(raw[3] as number, tier),
+      reward_ugx: reward(tier, raw[2] as "easy" | "medium" | "hard"),
       length_tier: tier,
       length_words: words,
     });
@@ -681,7 +690,7 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
         422
       );
     }
-    const rAmount = reward(raw[3] as number, tier);
+    const rAmount = reward(tier, raw[2] as "easy" | "medium" | "hard");
     workPos++;
     currentUser.validated_count++;
     // Note: total_earned_ugx is only credited once the translation is clinically verified by a reviewer
