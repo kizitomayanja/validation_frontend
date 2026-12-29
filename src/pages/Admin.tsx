@@ -208,7 +208,6 @@ export default function Admin() {
   // Budget configuration form state
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetCapInput, setBudgetCapInput] = useState<string>("");
-  const [rateInput, setRateInput] = useState<string>("");
   const [minCashoutInput, setMinCashoutInput] = useState<string>("");
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -247,7 +246,6 @@ export default function Admin() {
       if (es) setExportStats(es);
 
       setBudgetCapInput(st.max_budget_ugx !== null ? String(st.max_budget_ugx) : "");
-      setRateInput(String(st.rate_ugx));
       setMinCashoutInput(String(st.min_cashout_ugx));
     } catch (err: any) {
       setError(err?.message || "Failed to load admin dashboard data.");
@@ -269,15 +267,10 @@ export default function Admin() {
       setSuccess(null);
 
       const parsedCap = budgetCapInput.trim() === "" ? null : parseInt(budgetCapInput, 10);
-      const parsedRate = parseInt(rateInput, 10);
       const parsedMinCashout = parseInt(minCashoutInput, 10);
 
       if (parsedCap !== null && (isNaN(parsedCap) || parsedCap < 0)) {
         setError("Please enter a valid budget cap or leave blank for unlimited.");
-        return;
-      }
-      if (isNaN(parsedRate) || parsedRate <= 0) {
-        setError("Translation rate must be greater than zero.");
         return;
       }
       if (isNaN(parsedMinCashout) || parsedMinCashout <= 0) {
@@ -287,7 +280,6 @@ export default function Admin() {
 
       const updated = await patch<Settings>("/admin/settings", {
         max_budget_ugx: parsedCap,
-        rate_ugx: parsedRate,
         min_cashout_ugx: parsedMinCashout,
       });
 
@@ -522,18 +514,14 @@ export default function Admin() {
                 <span className="hint">Leave empty for unlimited budget. Once reached, validations halt.</span>
               </label>
 
-              <label>
-                Base Rate (UGX per cost unit)
-                <input
-                  type="number"
-                  min="100"
-                  step="100"
-                  value={rateInput}
-                  onChange={(e) => setRateInput(e.target.value)}
-                  required
-                />
-                <span className="hint">Current formula: reward = max(100, cost * rate).</span>
-              </label>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>Active Pricing Schedule (Read-only)</span>
+                <div className="hint" style={{ lineHeight: 1.55 }}>
+                  <div>Hard + Long (&gt;70w): <strong>UGX 500</strong></div>
+                  <div>Hard + Standard (31–70w): <strong>UGX 350</strong></div>
+                  <div>All other sentences: <strong>UGX 250</strong></div>
+                </div>
+              </div>
 
               <label>
                 Minimum Cashout (UGX)
