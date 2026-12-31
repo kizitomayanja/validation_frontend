@@ -191,6 +191,84 @@ export type InquiryTicket = {
   messages?: TicketMessage[];
 };
 
+export type PublicPayoutItem = {
+  masked_name: string;
+  amount_ugx: number;
+  provider: Provider;
+  paid_at: string;
+  masked_reference: string | null;
+};
+
+export type PublicStats = {
+  target_sentences: number;
+  total_sentences: number;
+  validated_sentences: number;
+  verified_sentences: number;
+  validated_percentage: number;
+  verified_percentage: number;
+  contributors_count: number;
+  validators_count: number;
+  reviewers_count: number;
+  total_paid_ugx: number;
+  completed_payouts_count: number;
+  min_cashout_ugx: number;
+  recent_payouts: PublicPayoutItem[];
+};
+
+export type CertificateTrack = {
+  tier: "validator" | "reviewer";
+  title: string;
+  description: string;
+  threshold: number;
+  current_count: number;
+  progress_pct: number;
+  unlocked: boolean;
+  code: string | null;
+  issued_at: string | null;
+};
+
+export type ReviewerLadder = {
+  min_verified: number;
+  min_accuracy: number;
+  current_verified: number;
+  current_accuracy: number;
+  is_eligible: boolean;
+  has_pending_application: boolean;
+  pending_ticket_id: string | null;
+};
+
+export type CredentialsProfile = {
+  user_id: string;
+  full_name: string;
+  role: Role;
+  validated_count: number;
+  verified_count: number;
+  reviewed_count: number;
+  accuracy_rate: number;
+  reviewer_ladder: ReviewerLadder;
+  certificates: CertificateTrack[];
+};
+
+export type ReviewerApplicationResponse = {
+  ticket_id: string;
+  status: TicketStatus;
+  pathway: "fast_track" | "diagnostic_quiz";
+  message: string;
+};
+
+export type PublicCertificate = {
+  code: string;
+  tier: "validator" | "reviewer";
+  title: string;
+  recipient_name: string;
+  role: Role;
+  verified_translations_count: number;
+  reviewed_sentences_count: number;
+  issued_at: string;
+  organization: string;
+  status: "valid";
+};
+
 export const IS_TEST_MODE = import.meta.env.VITE_TEST_MODE === "true" || import.meta.env.MODE === "test";
 const BASE = String(import.meta.env.VITE_API_URL ?? import.meta.env.MY_PREF_API_URL ?? "http://localhost:8000").trim().replace(/\/+$/, "");
 const MOCK = IS_TEST_MODE || import.meta.env.VITE_USE_MOCK === "true" || import.meta.env.MY_PREF_USE_MOCK === "true";
@@ -264,6 +342,20 @@ export async function api<T = void>(path: string, init?: RequestInit): Promise<T
   try {
     res = await raw(path, init);
     if (res.status === 401 && (await refresh())) res = await raw(path, init);
+  } catch (err: any) {
+    throw new ApiError(0, err.message === "Failed to fetch" ? "Unable to connect to the server. Please check your internet connection or server status." : (err.message || "Network request failed."));
+  }
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, typeof e.detail === "string" ? e.detail : `Server error (${res.status}).`);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export async function publicApi<T = void>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await raw(path, init, false);
   } catch (err: any) {
     throw new ApiError(0, err.message === "Failed to fetch" ? "Unable to connect to the server. Please check your internet connection or server status." : (err.message || "Network request failed."));
   }

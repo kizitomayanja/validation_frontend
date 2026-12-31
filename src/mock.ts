@@ -564,12 +564,103 @@ export function resetMockState(): void {
   mockTickets = JSON.parse(JSON.stringify(INITIAL_TICKETS));
 }
 
+// ------------------------------------------------------------- Mock Credentials Helpers
+const MOCK_TARGET_SENTENCES = 10000;
+const MOCK_VALIDATOR_CERT_THRESHOLD = 50;
+const MOCK_REVIEWER_CERT_THRESHOLD = 100;
+const MOCK_REVIEWER_LADDER_VERIFIED = 30;
+const MOCK_REVIEWER_LADDER_ACCURACY = 90.0;
+
+const MOCK_REVIEWED_COUNTS: Record<string, number> = {
+  u1: 120,
+  u2: 105,
+};
+
+function mockMaskName(name: string): string {
+  const parts = (name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Contributor";
+  if (parts.length === 1) return `${parts[0][0].toUpperCase()}***`;
+  return `${parts[0][0].toUpperCase()}*** ${parts.slice(1).map((p) => `${p[0].toUpperCase()}.`).join(" ")}`;
+}
+
+function mockMaskRef(ref: string | null): string | null {
+  const cleaned = (ref || "").trim();
+  return cleaned.length >= 4 ? `••••${cleaned.slice(-4)}` : null;
+}
+
+function getMockReviewedCount(userId: string): number {
+  return MOCK_REVIEWED_COUNTS[userId] ?? 0;
+}
+
 // ------------------------------------------------------------- Mock Fetch Engine
 export async function mockFetch(path: string, init: RequestInit): Promise<Response> {
   await new Promise((r) => setTimeout(r, 120)); // Subtle network delay
   const m = (init.method ?? "GET").toUpperCase();
   const body = init.body ? JSON.parse(init.body as string) : {};
   const cleanPath = path.split("?")[0];
+
+  // Public unauthenticated endpoints (handled before any auth state logic)
+  if (cleanPath === "/public/stats" && m === "GET") {
+    const paidPayouts = adminPayouts
+      .filter((p) => p.status === "paid")
+      .sort((a, b) => new Date(b.processed_at || b.requested_at).getTime() - new Date(a.processed_at || a.requested_at).getTime());
+    const validatedTotal = mockUsers.reduce((acc, u) => acc + u.validated_count, 0);
+    const verifiedTotal = mockUsers.reduce((acc, u) => acc + u.verified_count, 0);
+    const activeUsers = mockUsers.filter((u) => u.is_active);
+    return json({
+      target_sentences: MOCK_TARGET_SENTENCES,
+      total_sentences: 16061,
+      validated_sentences: validatedTotal,
+      verified_sentences: verifiedTotal,
+      validated_percentage: Math.min(100, Number(((100 * validatedTotal) / MOCK_TARGET_SENTENCES).toFixed(2))),
+      verified_percentage: Math.min(100, Number(((100 * verifiedTotal) / MOCK_TARGET_SENTENCES).toFixed(2))),
+      contributors_count: activeUsers.length,
+      validators_count: activeUsers.filter((u) => u.role === "validator").length,
+      reviewers_count: activeUsers.filter((u) => u.role === "reviewer").length,
+      total_paid_ugx: paidPayouts.reduce((acc, p) => acc + p.amount_ugx, 0),
+      completed_payouts_count: paidPayouts.length,
+      min_cashout_ugx: MIN_CASHOUT,
+      recent_payouts: paidPayouts.slice(0, 5).map((p) => ({
+        masked_name: mockMaskName(p.account_name),
+        amount_ugx: p.amount_ugx,
+        provider: p.provider,
+        paid_at: p.processed_at || p.requested_at,
+        masked_reference: mockMaskRef(p.provider_reference),
+      })),
+    });
+  }
+
+  if (cleanPath.startsWith("/public/certificates/") && m === "GET") {
+    const code = decodeURIComponent(cleanPath.slice("/public/certificates/".length)).trim();
+    const match = /^EKY-([VR])-MOCK-(.+)$/.exec(code);
+    if (!match) return json({ detail: "Certificate not found or invalid." }, 404);
+    const [, prefix, userId] = match;
+    const tier: "validator" | "reviewer" = prefix === "V" ? "validator" : "reviewer";
+    const matchedUser = mockUsers.find((u) => u.id === userId && u.is_active);
+    if (!matchedUser) return json({ detail: "Certificate not found or invalid." }, 404);
+    const reviewedCount = getMockReviewedCount(matchedUser.id);
+    if (tier === "validator" && matchedUser.verified_count < MOCK_VALIDATOR_CERT_THRESHOLD) {
+      return json({ detail: "Certificate is not yet earned or no longer valid." }, 404);
+    }
+    if (tier === "reviewer" && reviewedCount < MOCK_REVIEWER_CERT_THRESHOLD) {
+      return json({ detail: "Certificate is not yet earned or no longer valid." }, 404);
+    }
+    return json({
+      code,
+      tier,
+      title:
+        tier === "validator"
+          ? "Clinical AI Luganda Translation Validator"
+          : "Clinical AI Luganda Medical & Linguistic Reviewer",
+      recipient_name: matchedUser.full_name,
+      role: matchedUser.role,
+      verified_translations_count: matchedUser.verified_count,
+      reviewed_sentences_count: reviewedCount,
+      issued_at: new Date().toISOString(),
+      organization: "Ekyama Clinical AI Initiative — Uganda",
+      status: "valid",
+    });
+  }
 
   // Auth endpoints
   if (cleanPath === "/auth/login" && m === "POST") {
@@ -643,6 +734,146 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
       pending_review_ugx: pendingReviewUgx,
       min_cashout_ugx: MIN_CASHOUT,
     });
+  }
+
+  if (cleanPath === "/me/credentials" && m === "GET") {
+    const validatedCount = currentUser.validated_count || 0;
+    const verifiedCount = currentUser.verified_count || 0;
+    const reviewedCount = getMockReviewedCount(currentUser.id);
+    const accuracyRate = validatedCount > 0 ? Number(((100 * verifiedCount) / validatedCount).toFixed(1)) : 0;
+    const pendingTicket = mockTickets.find(
+      (t) => t.author_id === currentUser.id && t.category === "role_request" && (t.status === "open" || t.status === "in_progress")
+    );
+    const valUnlocked = verifiedCount >= MOCK_VALIDATOR_CERT_THRESHOLD;
+    const revUnlocked = reviewedCount >= MOCK_REVIEWER_CERT_THRESHOLD;
+    const now = new Date().toISOString();
+
+    return json({
+      user_id: currentUser.id,
+      full_name: currentUser.full_name,
+      role: currentUser.role,
+      validated_count: validatedCount,
+      verified_count: verifiedCount,
+      reviewed_count: reviewedCount,
+      accuracy_rate: accuracyRate,
+      reviewer_ladder: {
+        min_verified: MOCK_REVIEWER_LADDER_VERIFIED,
+        min_accuracy: MOCK_REVIEWER_LADDER_ACCURACY,
+        current_verified: verifiedCount,
+        current_accuracy: accuracyRate,
+        is_eligible: verifiedCount >= MOCK_REVIEWER_LADDER_VERIFIED && accuracyRate >= MOCK_REVIEWER_LADDER_ACCURACY,
+        has_pending_application: !!pendingTicket,
+        pending_ticket_id: pendingTicket?.id ?? null,
+      },
+      certificates: [
+        {
+          tier: "validator",
+          title: "Clinical AI Luganda Translation Validator",
+          description: `Awarded after ${MOCK_VALIDATOR_CERT_THRESHOLD} clinician-verified Luganda medical translations.`,
+          threshold: MOCK_VALIDATOR_CERT_THRESHOLD,
+          current_count: verifiedCount,
+          progress_pct: Math.min(100, Number(((100 * verifiedCount) / MOCK_VALIDATOR_CERT_THRESHOLD).toFixed(1))),
+          unlocked: valUnlocked,
+          code: valUnlocked ? `EKY-V-MOCK-${currentUser.id}` : null,
+          issued_at: valUnlocked ? now : null,
+        },
+        {
+          tier: "reviewer",
+          title: "Clinical AI Luganda Medical & Linguistic Reviewer",
+          description: `Awarded after ${MOCK_REVIEWER_CERT_THRESHOLD} completed clinical & linguistic verification reviews.`,
+          threshold: MOCK_REVIEWER_CERT_THRESHOLD,
+          current_count: reviewedCount,
+          progress_pct: Math.min(100, Number(((100 * reviewedCount) / MOCK_REVIEWER_CERT_THRESHOLD).toFixed(1))),
+          unlocked: revUnlocked,
+          code: revUnlocked ? `EKY-R-MOCK-${currentUser.id}` : null,
+          issued_at: revUnlocked ? now : null,
+        },
+      ],
+    });
+  }
+
+  if (cleanPath === "/me/reviewer-apply" && m === "POST") {
+    if (currentUser.role === "reviewer" || currentUser.role === "admin") {
+      return json({ detail: "Your account already has reviewer access." }, 400);
+    }
+    const existing = mockTickets.find(
+      (t) => t.author_id === currentUser.id && t.category === "role_request" && (t.status === "open" || t.status === "in_progress")
+    );
+    if (existing) {
+      return json({ detail: "You already have a pending reviewer application under review. Track it in Inquiries." }, 409);
+    }
+    const validatedCount = currentUser.validated_count || 0;
+    const verifiedCount = currentUser.verified_count || 0;
+    const accuracyRate = validatedCount > 0 ? Number(((100 * verifiedCount) / validatedCount).toFixed(1)) : 0;
+    const answers = Array.isArray(body.diagnostic_answers)
+      ? body.diagnostic_answers.map((a: string) => String(a || "").trim()).filter(Boolean)
+      : [];
+
+    if (body.pathway === "fast_track") {
+      if (verifiedCount < MOCK_REVIEWER_LADDER_VERIFIED || accuracyRate < MOCK_REVIEWER_LADDER_ACCURACY) {
+        return json(
+          {
+            detail: `Fast-track reviewer eligibility requires at least ${MOCK_REVIEWER_LADDER_VERIFIED} verified translations with ${MOCK_REVIEWER_LADDER_ACCURACY}%+ accuracy, or apply via the diagnostic check.`,
+          },
+          400
+        );
+      }
+    } else if (answers.length < 3) {
+      return json({ detail: "Please complete all 3 clinical Luganda diagnostic translations." }, 422);
+    }
+
+    const now = new Date().toISOString();
+    const ticketId = "t-" + Date.now();
+    const pathwayLabel = body.pathway === "fast_track" ? "Fast-Track Ladder" : "Diagnostic Check";
+    const lines = [
+      `Pathway: ${pathwayLabel}`,
+      `Background / Role: ${String(body.background || "").trim()}`,
+      `Platform Stats: ${verifiedCount} verified / ${validatedCount} validated (${accuracyRate}% accuracy)`,
+    ];
+    if (answers.length > 0) {
+      lines.push("", "Clinical Luganda Diagnostic Answers:");
+      answers.forEach((ans: string, idx: number) => lines.push(`${idx + 1}. ${ans}`));
+    }
+    if (body.notes && String(body.notes).trim()) {
+      lines.push("", `Additional Notes: ${String(body.notes).trim()}`);
+    }
+
+    mockTickets.unshift({
+      id: ticketId,
+      author_id: currentUser.id,
+      author_name: currentUser.full_name,
+      author_email: currentUser.email,
+      author_role: currentUser.role,
+      category: "role_request",
+      target_role: "admin",
+      subject: `Reviewer Application (${pathwayLabel}) — ${String(body.background || "").trim()}`.slice(0, 200),
+      status: "open",
+      sentence_id: null,
+      payout_id: null,
+      created_at: now,
+      updated_at: now,
+      messages: [
+        {
+          id: "tm-" + Date.now(),
+          ticket_id: ticketId,
+          sender_id: currentUser.id,
+          sender_name: currentUser.full_name,
+          sender_role: currentUser.role,
+          message: lines.join("\n"),
+          created_at: now,
+        },
+      ],
+    });
+
+    return json(
+      {
+        ticket_id: ticketId,
+        status: "open",
+        pathway: body.pathway,
+        message: "Your reviewer application has been submitted! Track its status in Inquiries — no WhatsApp or email required.",
+      },
+      201
+    );
   }
 
   // Work translation endpoints

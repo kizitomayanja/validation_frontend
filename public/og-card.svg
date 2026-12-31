@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#143d2d" />
+      <stop offset="100%" stop-color="#1e5a43" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <circle cx="1060" cy="110" r="240" fill="#2c7557" opacity="0.28" />
+  <circle cx="140" cy="560" r="220" fill="#e0a800" opacity="0.12" />
+
+  <rect x="64" y="60" width="320" height="44" rx="22" fill="#f8faf8" opacity="0.14" />
+  <text x="88" y="89" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f8faf8" letter-spacing="1.4">
+    🌿 EKYAMA • UGANDA CLINICAL AI
+  </text>
+
+  <text x="64" y="195" font-family="Georgia, serif" font-size="58" font-weight="700" fill="#f8faf8">
+    Words That Heal:
+  </text>
+  <text x="64" y="262" font-family="Georgia, serif" font-size="52" font-weight="600" fill="#fde68a">
+    Teach AI Medical Luganda
+  </text>
+
+  <rect x="64" y="310" width="1072" height="190" rx="18" fill="#f8faf8" />
+  <text x="98" y="352" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#5b6b62" letter-spacing="1">
+    PEDIATRIC TRIAGE EXAMPLE
+  </text>
+  <text x="98" y="390" font-family="Georgia, serif" font-size="26" fill="#14241c">
+    "Has the child had convulsive seizures?"
+  </text>
+
+  <rect x="98" y="414" width="480" height="62" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5" />
+  <text x="118" y="439" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#a8322b">
+    ✕ FLAWED AI TRANSLATION
+  </text>
+  <text x="118" y="463" font-family="system-ui, sans-serif" font-size="18" fill="#7f1d1d">
+    "Omwana alina okusimbibwa..."
+  </text>
+
+  <rect x="606" y="414" width="496" height="62" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5" />
+  <text x="626" y="439" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#154431">
+    ✓ CLINICIAN-VERIFIED LUGANDA
+  </text>
+  <text x="626" y="463" font-family="system-ui, sans-serif" font-size="18" font-weight="600" fill="#143d2d">
+    "Omwana abaddemu ensimbu..."
+  </text>
+
+  <text x="64" y="562" font-family="system-ui, sans-serif" font-size="22" font-weight="600" fill="#eaf0ec">
+    16,000+ Clinical Dialogues  •  MTN &amp; Airtel MoMo Stipends  •  Verifiable Certificates
+  </text>
+</svg>

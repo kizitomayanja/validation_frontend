@@ -6,9 +6,10 @@ import { useAuth } from "../auth";
 export default function Login() {
   const { user, signIn, signUp } = useAuth();
   const [searchParams] = useSearchParams();
+  const isReviewerIntent = searchParams.get("intent") === "reviewer";
   const [mode, setMode] = useState<"in" | "up" | "reset">(() => {
     const m = searchParams.get("mode");
-    return m === "register" || m === "up" ? "up" : "in";
+    return m === "register" || m === "up" || searchParams.get("intent") === "reviewer" ? "up" : "in";
   });
   const [f, setF] = useState({ full_name: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
@@ -19,6 +20,7 @@ export default function Login() {
   if (user) {
     if (user.role === "admin") return <Navigate to="/admin" replace />;
     if (user.role === "reviewer") return <Navigate to="/review" replace />;
+    if (isReviewerIntent) return <Navigate to="/profile?apply_reviewer=1" replace />;
     return <Navigate to="/work" replace />;
   }
 
@@ -50,6 +52,11 @@ export default function Login() {
         Every verified sentence teaches an AI clinical translator to speak our language with life-saving accuracy.
       </p>
       <form onSubmit={submit} className="card stack">
+        {isReviewerIntent && mode === "up" && (
+          <div className="reviewer-intent-banner" role="status">
+            <strong>🩺 Reviewer track selected</strong> — you’ll complete a quick 3-sentence Luganda check right after creating your account.
+          </div>
+        )}
         {mode === "reset" ? (
           <>
             <h2>Reset your password</h2>

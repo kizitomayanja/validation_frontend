@@ -9,6 +9,7 @@ import Profile from "./pages/Profile";
 import Admin from "./pages/Admin";
 import Review from "./pages/Review";
 import Inquiries from "./pages/Inquiries";
+import VerifyCertificate from "./pages/VerifyCertificate";
 import TestPersonaSwitcher from "./components/TestPersonaSwitcher";
 import "./styles.css";
 
@@ -176,6 +177,8 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-cert" element={<VerifyCertificate />} />
+          <Route path="/verify-cert/:code" element={<VerifyCertificate />} />
           <Route element={<Shell />}>
             <Route
               path="/admin"

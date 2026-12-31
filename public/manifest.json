@@ -1,0 +1,16 @@
+{
+  "name": "Ekyama Clinical AI",
+  "short_name": "Ekyama",
+  "description": "English-to-Luganda clinical translation validation and reviewer certification portal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eaf0ec",
+  "theme_color": "#1e5a43",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='36' fill='%231e5a43'/><text x='50%' y='56%' dominant-baseline='middle' text-anchor='middle' font-size='110'>🌿</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

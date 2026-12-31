@@ -1,7 +1,44 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { api, post, ugx, type Balance, type PaymentMethod, type Payout, type Provider } from "../api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  api,
+  post,
+  ugx,
+  type Balance,
+  type CredentialsProfile,
+  type PaymentMethod,
+  type Payout,
+  type Provider,
+  type ReviewerApplicationResponse,
+} from "../api";
 import { useAuth } from "../auth";
+
+const REVIEWER_DIAGNOSTIC_PROMPTS = [
+  {
+    id: "diag-1",
+    label: "Pediatric Emergency",
+    english: "Has the child had convulsive seizures or vomited everything they drink?",
+  },
+  {
+    id: "diag-2",
+    label: "Cardiology & Triage",
+    english: "Do you experience sharp, stabbing pain in your chest when inhaling deeply?",
+  },
+  {
+    id: "diag-3",
+    label: "Medication Dosage",
+    english: "Take one tablet three times a day after eating food, and drink plenty of water.",
+  },
+];
+
+const BACKGROUND_OPTIONS = [
+  "Medical Student (MBChB)",
+  "Nursing / Midwifery Student or Nurse",
+  "Doctor / Clinical Officer / Pharmacist",
+  "Luganda / Linguistics Specialist",
+  "Village Health Team (VHT) / Health Worker",
+  "Fluent Bilingual Community Validator",
+];
 
 // Accepts 07XXXXXXXX, 2567XXXXXXXX or +2567XXXXXXXX and returns +256XXXXXXXXX (Ugandan mobile numbers).
 export function normalisePhone(v: string): string | null {
@@ -16,9 +53,14 @@ const STATUS = { pending: "Awaiting payment", paid: "Paid", rejected: "Rejected"
 
 export default function Profile() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const reviewerSectionRef = useRef<HTMLDivElement | null>(null);
+  const autoOpenReviewer = searchParams.get("apply_reviewer") === "1";
+
   const [bal, setBal] = useState<Balance | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [credentials, setCredentials] = useState<CredentialsProfile | null>(null);
   const [chosen, setChosen] = useState("");
   const [customAmount, setCustomAmount] = useState<string>("");
   const [form, setForm] = useState({ provider: "mtn" as Provider, phone: "", name: "" });
@@ -26,12 +68,24 @@ export default function Profile() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Reviewer qualification form state
+  const [showReviewerForm, setShowReviewerForm] = useState(autoOpenReviewer);
+  const [appPathway, setAppPathway] = useState<"fast_track" | "diagnostic_quiz">("diagnostic_quiz");
+  const [appBackground, setAppBackground] = useState(BACKGROUND_OPTIONS[0]);
+  const [appAnswers, setAppAnswers] = useState<string[]>(["", "", ""]);
+  const [appNotes, setAppNotes] = useState("");
+  const [appBusy, setAppBusy] = useState(false);
+  const [appError, setAppError] = useState("");
+  const [appSuccess, setAppSuccess] = useState("");
+  const [copiedCertCode, setCopiedCertCode] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setError("");
-    const [bRes, mRes, pRes] = await Promise.allSettled([
+    const [bRes, mRes, pRes, cRes] = await Promise.allSettled([
       api<Balance>("/me/balance"),
       api<PaymentMethod[]>("/me/payment-methods"),
       api<Payout[]>("/payouts"),
+      api<CredentialsProfile>("/me/credentials"),
     ]);
 
     if (bRes.status === "fulfilled") {
@@ -64,11 +118,60 @@ export default function Profile() {
       setPayouts([]);
     }
 
+    if (cRes.status === "fulfilled") {
+      setCredentials(cRes.value);
+      if (cRes.value.reviewer_ladder.is_eligible) {
+        setAppPathway("fast_track");
+      }
+    }
+
     if (bRes.status === "rejected" && mRes.status === "rejected" && pRes.status === "rejected") {
       setError(bRes.reason?.message || "Failed to load account data.");
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (autoOpenReviewer) {
+      setShowReviewerForm(true);
+      setTimeout(() => {
+        reviewerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+    }
+  }, [autoOpenReviewer]);
+
+  const handleCopyCertLink = async (code: string) => {
+    const url = `${window.location.origin}/verify-cert/${encodeURIComponent(code)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedCertCode(code);
+      setTimeout(() => setCopiedCertCode(null), 2500);
+    } catch {
+      setCopiedCertCode(null);
+    }
+  };
+
+  const submitReviewerApplication = async (e: FormEvent) => {
+    e.preventDefault();
+    setAppBusy(true);
+    setAppError("");
+    setAppSuccess("");
+    try {
+      const res = await post<ReviewerApplicationResponse>("/me/reviewer-apply", {
+        pathway: appPathway,
+        background: appBackground,
+        diagnostic_answers: appPathway === "diagnostic_quiz" ? appAnswers : [],
+        notes: appNotes.trim() || undefined,
+      });
+      setAppSuccess(res.message);
+      setShowReviewerForm(false);
+      await load();
+    } catch (err) {
+      setAppError((err as Error).message);
+    } finally {
+      setAppBusy(false);
+    }
+  };
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(""); setNotice("");
@@ -295,6 +398,286 @@ export default function Profile() {
         <div><dt>Translations done</dt><dd>{totalValidated}</dd></div>
         <div><dt>Clinically verified</dt><dd>{verifiedCount}</dd></div>
       </dl>
+
+      {/* Reviewer Qualification & Promotion Ladder */}
+      {credentials && (
+        <div className="card reviewer-ladder-card" ref={reviewerSectionRef}>
+          <div className="review-progress-header">
+            <div>
+              <h2>Reviewer Qualification &amp; Promotion Ladder</h2>
+              <p className="hint">
+                Unlock the Reviewer role automatically through verified accuracy or apply directly with a 3-sentence clinical Luganda check.
+              </p>
+            </div>
+            {credentials.role === "reviewer" || credentials.role === "admin" ? (
+              <span className="review-badge verified-all">✓ Active {credentials.role}</span>
+            ) : credentials.reviewer_ladder.has_pending_application ? (
+              <span className="review-badge in-progress">⏳ Application Pending</span>
+            ) : credentials.reviewer_ladder.is_eligible ? (
+              <span className="review-badge verified-all">✓ Fast-Track Eligible</span>
+            ) : (
+              <span className="review-badge in-progress">Validator Track</span>
+            )}
+          </div>
+
+          {credentials.role === "reviewer" || credentials.role === "admin" ? (
+            <div className="reviewer-active-summary">
+              <p style={{ margin: "0 0 0.5rem" }}>
+                Your account has full review privileges. You have clinically verified{" "}
+                <strong>{credentials.reviewed_count.toLocaleString("en-UG")}</strong> sentence(s).
+              </p>
+              <Link to="/review" className="ghost small-btn">Open Review Station →</Link>
+            </div>
+          ) : (
+            <>
+              <div className="ladder-metrics-grid">
+                <div className="ladder-metric">
+                  <div className="progress-label-row">
+                    <span>Verified translations</span>
+                    <strong>
+                      {credentials.reviewer_ladder.current_verified} / {credentials.reviewer_ladder.min_verified}
+                    </strong>
+                  </div>
+                  <div className="progress-bar-bg">
+                    <div
+                      className={`progress-bar-fill ${
+                        credentials.reviewer_ladder.current_verified >= credentials.reviewer_ladder.min_verified ? "forest" : "gold"
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (100 * credentials.reviewer_ladder.current_verified) /
+                              credentials.reviewer_ladder.min_verified
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="ladder-metric">
+                  <div className="progress-label-row">
+                    <span>Approval accuracy</span>
+                    <strong>
+                      {credentials.reviewer_ladder.current_accuracy}% / {credentials.reviewer_ladder.min_accuracy}%
+                    </strong>
+                  </div>
+                  <div className="progress-bar-bg">
+                    <div
+                      className={`progress-bar-fill ${
+                        credentials.reviewer_ladder.current_accuracy >= credentials.reviewer_ladder.min_accuracy ? "forest" : "gold"
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (100 * credentials.reviewer_ladder.current_accuracy) /
+                              credentials.reviewer_ladder.min_accuracy
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {appSuccess && <p className="ok" role="status">{appSuccess}</p>}
+              {appError && <p className="error" role="alert">{appError}</p>}
+
+              {credentials.reviewer_ladder.has_pending_application ? (
+                <div className="reviewer-pending-box">
+                  <p style={{ margin: "0 0 0.5rem" }}>
+                    Your reviewer application is currently under review by the admin desk.
+                  </p>
+                  <Link
+                    to={
+                      credentials.reviewer_ladder.pending_ticket_id
+                        ? `/inquiries?ticket=${encodeURIComponent(credentials.reviewer_ladder.pending_ticket_id)}`
+                        : "/inquiries"
+                    }
+                    className="ghost small-btn"
+                  >
+                    Track Application in Inquiries →
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div style={{ marginTop: "0.9rem" }}>
+                    <button
+                      type="button"
+                      className="primary small-btn"
+                      onClick={() => {
+                        setShowReviewerForm((v) => !v);
+                        setAppError("");
+                      }}
+                    >
+                      {showReviewerForm
+                        ? "Hide Reviewer Application"
+                        : credentials.reviewer_ladder.is_eligible
+                        ? "Request Fast-Track Reviewer Upgrade →"
+                        : "Apply via 3-Sentence Luganda Check →"}
+                    </button>
+                  </div>
+
+                  {showReviewerForm && (
+                    <form onSubmit={submitReviewerApplication} className="reviewer-apply-form stack">
+                      <div className="pathway-toggle-row">
+                        <button
+                          type="button"
+                          className={`chip-btn ${appPathway === "fast_track" ? "active" : ""}`}
+                          disabled={!credentials.reviewer_ladder.is_eligible}
+                          onClick={() => setAppPathway("fast_track")}
+                          title={
+                            credentials.reviewer_ladder.is_eligible
+                              ? "You meet the fast-track requirements"
+                              : `Requires ${credentials.reviewer_ladder.min_verified} verified translations at ${credentials.reviewer_ladder.min_accuracy}%+ accuracy`
+                          }
+                        >
+                          Fast-Track Ladder {credentials.reviewer_ladder.is_eligible ? "✓" : "(Locked)"}
+                        </button>
+                        <button
+                          type="button"
+                          className={`chip-btn ${appPathway === "diagnostic_quiz" ? "active" : ""}`}
+                          onClick={() => setAppPathway("diagnostic_quiz")}
+                        >
+                          Direct Diagnostic Check (3 Prompts)
+                        </button>
+                      </div>
+
+                      <label>
+                        Background / Role
+                        <select value={appBackground} onChange={(e) => setAppBackground(e.target.value)}>
+                          {BACKGROUND_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {appPathway === "diagnostic_quiz" && (
+                        <div className="diagnostic-questions-list">
+                          {REVIEWER_DIAGNOSTIC_PROMPTS.map((prompt, idx) => (
+                            <label key={prompt.id} className="diagnostic-item">
+                              <span className="diagnostic-label">
+                                <strong>{idx + 1}. {prompt.label}:</strong> "{prompt.english}"
+                              </span>
+                              <textarea
+                                required
+                                rows={2}
+                                value={appAnswers[idx]}
+                                onChange={(e) => {
+                                  const next = [...appAnswers];
+                                  next[idx] = e.target.value;
+                                  setAppAnswers(next);
+                                }}
+                                placeholder="Write the clinically accurate Luganda translation…"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      <label>
+                        Additional notes (optional)
+                        <textarea
+                          rows={2}
+                          value={appNotes}
+                          onChange={(e) => setAppNotes(e.target.value)}
+                          placeholder="e.g., Hospital rotation, university department, or Luganda dialect background"
+                        />
+                      </label>
+
+                      <button type="submit" className="primary" disabled={appBusy}>
+                        {appBusy ? "Submitting application…" : "Submit Reviewer Application"}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Verifiable Certificates & Credentials */}
+      {credentials && (
+        <div className="card credentials-card">
+          <div className="review-progress-header">
+            <div>
+              <h2>Verifiable Certificates &amp; Credentials</h2>
+              <p className="hint">
+                Every unlocked certificate has a tamper-proof verification link, printable PDF layout, and one-click LinkedIn sharing.
+              </p>
+            </div>
+            <Link to="/verify-cert" className="link" style={{ fontSize: "0.85rem" }}>
+              Public Verifier ↗
+            </Link>
+          </div>
+
+          <div className="cert-tracks-list">
+            {credentials.certificates.map((cert) => {
+              const verifyUrl = cert.code
+                ? `${window.location.origin}/verify-cert/${encodeURIComponent(cert.code)}`
+                : "";
+              const linkedInUrl = cert.code
+                ? `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(
+                    cert.title
+                  )}&organizationName=${encodeURIComponent(
+                    "Ekyama Clinical AI Initiative"
+                  )}&certId=${encodeURIComponent(cert.code)}&certUrl=${encodeURIComponent(verifyUrl)}`
+                : "";
+
+              return (
+                <div key={cert.tier} className={`cert-track-item ${cert.unlocked ? "unlocked" : ""}`}>
+                  <div className="cert-track-head">
+                    <div>
+                      <strong>{cert.title}</strong>
+                      <p className="hint" style={{ margin: "0.15rem 0 0" }}>{cert.description}</p>
+                    </div>
+                    <span className={`review-badge ${cert.unlocked ? "verified-all" : "in-progress"}`}>
+                      {cert.unlocked ? "✓ Unlocked" : `${cert.current_count} / ${cert.threshold}`}
+                    </span>
+                  </div>
+
+                  <div className="progress-bar-bg" style={{ margin: "0.6rem 0" }}>
+                    <div
+                      className={`progress-bar-fill ${cert.unlocked ? "forest" : "gold"}`}
+                      style={{ width: `${cert.progress_pct}%` }}
+                    />
+                  </div>
+
+                  {cert.unlocked && cert.code ? (
+                    <div className="cert-track-actions">
+                      <Link to={`/verify-cert/${encodeURIComponent(cert.code)}`} className="primary small-btn">
+                        View &amp; Download PDF
+                      </Link>
+                      <button
+                        type="button"
+                        className="ghost small-btn"
+                        onClick={() => handleCopyCertLink(cert.code!)}
+                      >
+                        {copiedCertCode === cert.code ? "✓ Link Copied" : "Copy Verify Link"}
+                      </button>
+                      <a
+                        href={linkedInUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ghost small-btn"
+                      >
+                        Add to LinkedIn ↗
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="hint" style={{ margin: 0, fontSize: "0.82rem" }}>
+                      {Math.max(0, cert.threshold - cert.current_count)} more{" "}
+                      {cert.tier === "validator" ? "verified translations" : "completed reviews"} to unlock this certificate.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <h2>Mobile money accounts</h2>
       <ul className="list">
