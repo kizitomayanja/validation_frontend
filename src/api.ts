@@ -207,8 +207,10 @@ export type PublicStats = {
   validated_percentage: number;
   verified_percentage: number;
   contributors_count: number;
+  registered_contributors_count?: number;
   validators_count: number;
   reviewers_count: number;
+  verified_earnings_ugx?: number;
   total_paid_ugx: number;
   completed_payouts_count: number;
   min_cashout_ugx: number;

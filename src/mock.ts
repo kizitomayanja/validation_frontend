@@ -585,7 +585,8 @@ function mockMaskName(name: string): string {
 
 function mockMaskRef(ref: string | null): string | null {
   const cleaned = (ref || "").trim();
-  return cleaned.length >= 4 ? `••••${cleaned.slice(-4)}` : null;
+  if (cleaned.length < 4 || /\s/.test(cleaned) || !/\d/.test(cleaned)) return null;
+  return `••••${cleaned.slice(-4)}`;
 }
 
 function getMockReviewedCount(userId: string): number {
@@ -601,22 +602,28 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
 
   // Public unauthenticated endpoints (handled before any auth state logic)
   if (cleanPath === "/public/stats" && m === "GET") {
+    const totalSentences = 16061;
     const paidPayouts = adminPayouts
       .filter((p) => p.status === "paid")
       .sort((a, b) => new Date(b.processed_at || b.requested_at).getTime() - new Date(a.processed_at || a.requested_at).getTime());
     const validatedTotal = mockUsers.reduce((acc, u) => acc + u.validated_count, 0);
     const verifiedTotal = mockUsers.reduce((acc, u) => acc + u.verified_count, 0);
     const activeUsers = mockUsers.filter((u) => u.is_active);
+    const activeContributors = activeUsers.filter((u) => u.validated_count > 0 || getMockReviewedCount(u.id) > 0);
+    const registeredContributors = activeUsers.filter((u) => u.role === "validator" || u.role === "reviewer");
+    const verifiedEarnings = mockUsers.reduce((acc, u) => acc + u.total_earned_ugx, 0);
     return json({
-      target_sentences: MOCK_TARGET_SENTENCES,
-      total_sentences: 16061,
+      target_sentences: totalSentences,
+      total_sentences: totalSentences,
       validated_sentences: validatedTotal,
       verified_sentences: verifiedTotal,
-      validated_percentage: Math.min(100, Number(((100 * validatedTotal) / MOCK_TARGET_SENTENCES).toFixed(2))),
-      verified_percentage: Math.min(100, Number(((100 * verifiedTotal) / MOCK_TARGET_SENTENCES).toFixed(2))),
-      contributors_count: activeUsers.length,
+      validated_percentage: Number(((100 * validatedTotal) / totalSentences).toFixed(2)),
+      verified_percentage: Number(((100 * verifiedTotal) / totalSentences).toFixed(2)),
+      contributors_count: activeContributors.length,
+      registered_contributors_count: registeredContributors.length,
       validators_count: activeUsers.filter((u) => u.role === "validator").length,
       reviewers_count: activeUsers.filter((u) => u.role === "reviewer").length,
+      verified_earnings_ugx: verifiedEarnings,
       total_paid_ugx: paidPayouts.reduce((acc, p) => acc + p.amount_ugx, 0),
       completed_payouts_count: paidPayouts.length,
       min_cashout_ugx: MIN_CASHOUT,

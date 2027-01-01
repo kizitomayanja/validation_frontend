@@ -320,27 +320,33 @@ export default function Landing() {
             <div className="transparency-grid">
               <div className="transparency-card">
                 <div className="transparency-card-head">
-                  <h3>Target Progress ({stats.target_sentences.toLocaleString("en-UG")} Sentences)</h3>
+                  <h3>Dataset Progress ({stats.total_sentences.toLocaleString("en-UG")} Sentences)</h3>
                   <span className="transparency-pill">{stats.verified_percentage}% Verified</span>
                 </div>
 
                 <div className="progress-label-row" style={{ marginBottom: "0.4rem" }}>
                   <span>
-                    <strong>{stats.verified_sentences.toLocaleString("en-UG")}</strong> clinician-verified
+                    <strong>{stats.verified_sentences.toLocaleString("en-UG")}</strong> clinician-verified ({stats.verified_percentage}%)
                   </span>
                   <span className="hint">
-                    {stats.validated_sentences.toLocaleString("en-UG")} submitted total
+                    {stats.validated_sentences.toLocaleString("en-UG")} submitted ({stats.validated_percentage}%)
                   </span>
                 </div>
 
                 <div className="progress-bar-bg transparency-bar-bg" aria-label="Dataset verification progress">
                   <div
                     className="transparency-bar-submitted"
-                    style={{ width: `${Math.min(100, stats.validated_percentage)}%` }}
+                    style={{
+                      width: `${Math.min(100, stats.validated_percentage)}%`,
+                      minWidth: stats.validated_sentences > 0 ? "6px" : "0",
+                    }}
                   />
                   <div
                     className="transparency-bar-verified"
-                    style={{ width: `${Math.min(100, stats.verified_percentage)}%` }}
+                    style={{
+                      width: `${Math.min(100, stats.verified_percentage)}%`,
+                      minWidth: stats.verified_sentences > 0 ? "6px" : "0",
+                    }}
                   />
                 </div>
                 <div className="transparency-legend">
@@ -349,7 +355,7 @@ export default function Landing() {
                 </div>
 
                 <div className="transparency-kpis">
-                  <div className="kpi-mini">
+                  <div className="kpi-mini" title="Distinct active users who have translated or reviewed at least 1 sentence">
                     <span className="kpi-mini-val">{stats.contributors_count.toLocaleString("en-UG")}</span>
                     <span className="kpi-mini-label">Active Contributors</span>
                   </div>
@@ -359,7 +365,7 @@ export default function Landing() {
                   </div>
                   <div className="kpi-mini">
                     <span className="kpi-mini-val">{ugx(stats.total_paid_ugx)}</span>
-                    <span className="kpi-mini-label">Total Paid Out</span>
+                    <span className="kpi-mini-label">Paid via MoMo</span>
                   </div>
                   <div className="kpi-mini">
                     <span className="kpi-mini-val">{ugx(stats.min_cashout_ugx)}</span>
@@ -388,7 +394,7 @@ export default function Landing() {
                           <strong>{item.masked_name}</strong>
                           <span className="hint">
                             {item.provider === "mtn" ? "MTN MoMo" : "Airtel Money"}
-                            {item.masked_reference ? ` • Ref ${item.masked_reference}` : ""}
+                            {item.masked_reference ? ` • Ref ${item.masked_reference}` : " • Verified"}
                           </span>
                         </div>
                         <div className="payout-ledger-right">
